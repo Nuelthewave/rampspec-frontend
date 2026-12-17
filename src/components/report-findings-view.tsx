@@ -64,6 +64,20 @@ export function ReportFindingsView({ reportId, findings }: ReportFindingsViewPro
 
   const hasFilters = currentFilters.severity.length > 0 || currentFilters.status.length > 0;
 
+  // Build finding link with filters preserved
+  const getFindingLink = (findingId: string) => {
+    const { buildFilterParams } = require("@/lib/reports/filters");
+    const filterParams = buildFilterParams(currentFilters);
+    const query = new URLSearchParams();
+
+    Object.entries(filterParams).forEach(([key, value]) => {
+      query.set(key, value);
+    });
+
+    const queryString = query.toString();
+    return `/reports/${reportId}/findings/${findingId}${queryString ? `?${queryString}` : ""}`;
+  };
+
   return (
     <div className="space-y-6">
       <FindingsFilter onFiltersChange={setFilterState} />
@@ -96,7 +110,7 @@ export function ReportFindingsView({ reportId, findings }: ReportFindingsViewPro
               >
                 <div>
                   <a
-                    href={`/reports/${reportId}/findings/${finding.id}`}
+                    href={getFindingLink(finding.id)}
                     className="font-medium text-accent hover:underline"
                   >
                     {finding.title}

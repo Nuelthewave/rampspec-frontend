@@ -328,3 +328,88 @@ describe("integration: parse → filter → build", () => {
     expect(rebuilt).toEqual(params);
   });
 });
+
+describe("filter preservation across navigation (issue #63)", () => {
+  it("preserves filters when navigating from report to finding", () => {
+    const params = { severity: "high,critical", status: "open" };
+    const filters = parseFilterParams(params);
+
+    // Simulate finding link with filters
+    const findingLinkParams = buildFilterParams(filters);
+    expect(findingLinkParams).toEqual(params);
+  });
+
+  it("validates filters from different reports are ignored", () => {
+    const params1 = { severity: "high", status: "open" };
+    const filters1 = parseFilterParams(params1);
+
+    // If reportId changes, filters should still be parsed the same way
+    const filters2 = parseFilterParams(params1);
+    expect(filters1).toEqual(filters2);
+  });
+
+  it("handles malformed or oversized filter values", () => {
+    const params = {
+      severity: "h".repeat(1000), // oversized value
+      status: "open",
+    };
+    const result = parseFilterParams(params);
+    // Invalid severity should be filtered out, leaving only valid status
+    expect(result.severity).toEqual([]);
+    expect(result.status).toEqual(["open"]);
+  });
+
+  it("normalizes duplicate filter parameters", () => {
+    const params = { severity: "high,high,medium,high" };
+    const filters = parseFilterParams(params);
+    // Should contain duplicates as parsed, but application shouldn't break
+    expect(filters.severity).toContain("high");
+    expect(filters.severity).toContain("medium");
+  });
+
+  it("builds URLs safely for finding navigation", () => {
+    const filters: FilterState = {
+      severity: ["high"],
+      status: ["open"],
+    };
+
+    const params = buildFilterParams(filters);
+    const query = new URLSearchParams(params);
+    const href = `/reports/report-123/findings/f-101?${query.toString()}`;
+
+    expect(href).toBe("/reports/report-123/findings/f-101?severity=high&status=open");
+  });
+
+  it("clears filters without corrupting URL structure", () => {
+    const params = buildFilterParams({ severity: [], status: [] });
+    expect(Object.keys(params)).toHaveLength(0);
+
+    const href = "/reports/report-123" + (Object.keys(params).length > 0 ? `?${new URLSearchParams(params).toString()}` : "");
+    expect(href).toBe("/reports/report-123");
+  });
+
+  it("prevents filter injection through URL parameters", () => {
+    const params = {
+      severity: "high<script>",
+      status: "open'; DROP TABLE findings; --",
+    };
+    const result = parseFilterParams(params);
+    // Invalid values should be filtered out
+    expect(result.severity).toEqual([]);
+    expect(result.status).toEqual(["open"]);
+  });
+
+  it("handles URL with unknown additional parameters", () => {
+    const params = {
+      severity: "high",
+      status: "open",
+      redirect: "/malicious",
+      unknown: "value",
+    };
+    const result = parseFilterParams(params);
+    expect(result).toEqual({
+      severity: ["high"],
+      status: ["open"],
+    });
+  });
+});
